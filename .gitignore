@@ -1,0 +1,15 @@
+/build/
+__pycache__/
+*.pyc
+*.apk
+*.idsig
+*.jks
+*.keystore
+*.pem
+*.key
+*.img
+*.dtb
+*.zip
+*.log
+.DS_Store
+.env*

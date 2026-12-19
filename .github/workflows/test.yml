@@ -1,0 +1,14 @@
+name: Offline checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  display:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest discover -s tests -p test_display.py
+      - run: python3 tests/test_switch.py
+      - run: sh -n app/Mode.sh && bash -n app/build.sh
