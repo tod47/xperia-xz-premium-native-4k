@@ -1,46 +1,64 @@
-# Fixed commands only. Arguments are supplied by the two in-app buttons.
+# G8142 v6 only. Never write vendor framebuffer dimensions or select physical FHD.
 PATH=/system/bin:/vendor/bin
 [ "$(id -u)" = 0 ] || exit 11
 [ "$(getprop ro.product.model)" = G8142 ] || exit 12
-[ -n "$(getprop init.svc_debug_pid.vendor.hwcomposer-2-1)" ] || exit 12
 fb=/sys/class/graphics/fb0
-grep -qx U:1080x1920p-60 "$fb/modes" && grep -qx U:2160x3840p-60 "$fb/modes" || exit 12
-case "$(cat "$fb/mode")" in
- U:1080x1920p-60) old=1080;;
- U:2160x3840p-60) old=2160;;
- *) exit 12;;
-esac
-fw=$(getprop vendor.display.fb_width)
-fh=$(getprop vendor.display.fb_height)
-case "$fw:$fh" in 1080:1920|2160:3840) ;; *) exit 12;; esac
-case "$1" in 1080|2160) target=$1;; *) exit 12;; esac
-trace(){ echo "$*"; }
-selectmode(){
- trace "requested $1"
- if [ "$1" = 1080 ]; then h=1920; dpi=410; else h=3840; dpi=820; fi
- cmd display set-user-preferred-display-mode "$1" "$h" 60.000004 0 || return 1
- trace "mode submitted"
- i=0
- until [ "$(cat "$fb/mode")" = "U:${1}x${h}p-60" ]; do
-  i=$((i+1)); [ "$i" -lt 40 ] || return 1
-  sleep 0.15
- done
- trace "active $(cat "$fb/mode")"
- wm size reset || return 1
- if [ "$dpi" = 410 ]; then wm density reset; else wm density 820; fi || return 1
- sleep 0.4
- trace "$(wm size) $(wm density)"
- [ "$(wm size)" = "Physical size: ${1}x${h}" ] || return 1
- [ "$(wm density|tail -1|awk '{print $NF}')" = "$dpi" ] || return 1
- setprop vendor.display.fb_width "$1" && setprop vendor.display.fb_height "$h" || return 1
- trace "fb $(getprop vendor.display.fb_width) $(getprop vendor.display.fb_height)"
- [ "$(getprop vendor.display.fb_width):$(getprop vendor.display.fb_height)" = "$1:$h" ]
+grep -qx U:2160x3840p-60 "$fb/modes" || exit 12
+[ "$(getprop vendor.display.fb_width):$(getprop vendor.display.fb_height)" = 2160:3840 ] || exit 12
+[ "$(getprop init.svc.vendor.hwcomposer-2-1)" = running ] || exit 12
+case "$1" in 1080|2160|probe|vr) target=$1;; *) exit 12;; esac
+panel(){
+ [ "$(cat "$fb/mode")" = U:2160x3840p-60 ] &&
+ wm size | grep -qx "Physical size: 2160x3840" &&
+ cmd display get-user-preferred-display-mode 0 | grep -q "2160 3840 60"
 }
-if selectmode "$target"; then
- if [ "$fw" != "$target" ]; then
-  trace "restart"
-  setprop ctl.restart vendor.hwcomposer-2-1 && exit 0
- else exit 0; fi
+saved(){
+ abx2xml /data/system/display-manager-state.xml - 2>/dev/null |
+ sed -n '/<display unique-id="local:0">/,/<\/display>/p' |
+ awk '/<resolution-width>2160<\/resolution-width>/{w=1} /<resolution-height>3840<\/resolution-height>/{h=1} END{exit !(w && h)}'
+}
+if ! panel || ! saved; then
+ cmd display set-user-preferred-display-mode 2160 3840 60.000004 0 || exit 13
+ i=0
+ until panel && saved; do
+  i=$((i+1)); [ "$i" -lt 15 ] || exit 13
+  sleep 0.3
+ done
 fi
-selectmode "$old" || exit 14
-exit 73
+check(){
+ size=$(wm size)
+ density=$(wm density|tail -1|awk '{print $NF}')
+ if [ "$1" = 1080 ]; then
+  echo "$size" | grep -qx 'Override size: 1080x1920' && [ "$density" = 410 ]
+ else
+  [ "$size" = 'Physical size: 2160x3840' ] && [ "$density" = 820 ]
+ fi
+}
+apply(){
+ if ! check "$1"; then
+  if [ "$1" = 1080 ]; then
+   wm size 1080x1920 && wm density reset || return 1
+  else
+   wm size reset && wm density 820 || return 1
+  fi
+ fi
+ sleep 0.5
+ panel && check "$1"
+}
+if ! apply "$target"; then
+ apply 2160 || exit 14
+ exit 73
+fi
+case "$target" in probe|vr) ;; *) exit 0;; esac
+# Only refresh the compositor for the specific stale FHD scale.
+metrics=$(dumpsys display | grep 'mActiveSfDisplayMode=' | head -1)
+case "$metrics" in
+ *width=2160*height=3840*xDpi=806.*yDpi=806.*) exit 0;;
+ *width=2160*height=3840*xDpi=403.*yDpi=403.*) ;;
+ *) exit 16;;
+esac
+[ "$(getprop init.svc.bootanim)" = stopped ] && panel && saved && check 2160 || exit 13
+[ "$target" = vr ] || exit 18
+sync
+setprop ctl.restart vendor.hwcomposer-2-1 || exit 15
+exit 17

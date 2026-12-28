@@ -1,22 +1,27 @@
 # Xperia XZ Premium Native 4K
 
-在 **Sony Xperia XZ Premium 双卡版 G8142** 上启用原生 4K，并用手机端应用在两种物理显示模式间切换。适合用手机 VR 眼镜盒观看本地视频，也可以切回 1080p 日常使用。
+在 **Sony Xperia XZ Premium 双卡版 G8142** 上启用原生 4K。分辨率切换 2.1.0 让面板和合成器保持 4K，日常可降低 Android 渲染分辨率，观看 VR 时可在手机上校准物理像素密度。
 
-[下载 Android 应用](https://github.com/tod47/xperia-xz-premium-native-4k/releases/latest) · [内核补丁](kernel/maple-id6.patch) · [本地构建](kernel/build.py) · [English summary](#english-summary)
+[下载 2.1.0](https://github.com/tod47/xperia-xz-premium-native-4k/releases/tag/v2.1.0) · [内核补丁](kernel/maple-id6.patch) · [本地构建](kernel/build.py) · [English summary](#english-summary)
 
-| 手机模式 | 面板输出 | 刷新率 | 自动密度 | 界面最小宽度 |
-|---|---|---|---|---|
-| 1080p | 1080 × 1920 | 60 Hz | 410 DPI | 421 dp |
-| 4K | 2160 × 3840 | 60 Hz | 820 DPI | 421 dp |
+| 渲染模式 | Android 渲染尺寸 | 面板输出 | 界面密度 |
+|---|---|---|---|
+| 1080p | 1080 × 1920 | 2160 × 3840 · 60 Hz | 410 DPI |
+| 4K | 2160 × 3840 | 2160 × 3840 · 60 Hz | 820 DPI |
 
 > **实验性修改，仅在一台 G8142 上验证。** 测试系统为 LineageOS 21.0-20240616-UNOFFICIAL-maple_dsds，Android 14，4.4.302-whatawurst+，面板 ID 6，已有 Magisk 30.6。其他面板、ROM、内核和 G8141 未验证。错误镜像可能导致黑屏、无法开机或数据丢失。请不要上传或使用他人的 boot 镜像。
 
 ## 已有双模式内核
 
-1. 先确认系统提供两种物理模式，且已按下文配置合成器。仅装 APK 无法为单模式内核增加 4K。
-2. 安装 [2.0.1](https://github.com/tod47/xperia-xz-premium-native-4k/releases/tag/v2.0.1)，打开「分辨率切换」。应用申请 Root，请先检查 [Mode.sh](app/Mode.sh)，确认信任后再通过 Magisk 授权。
-3. **保存工作**，点按目标模式。应用会重启硬件合成器，Android 界面会重载、关闭运行中的应用并返回锁屏。解锁后检查四角、触控和字体。
-4. 若在 1080p 下重启手机后画面缩小，点按当前模式重新校准。第六版启动配置默认使用 4K 合成尺寸，1080p 冷启动尚未验证。
+1. 先按下文核对第六版双模式内核和 2160 × 3840 合成尺寸。仅装 APK 无法为单模式内核增加 4K。旧版用户若处在物理 1080p 模式，请先在旧版恢复并验证全屏 4K。
+2. 安装上方发布页中的 APK，打开「分辨率切换」。请先检查 [Mode.sh](app/Mode.sh)，确认信任后再通过 Magisk 授权。
+3. 点「1080p 渲染」或「4K」调整界面。与 2.0.1 相比，日常切换不再请求物理 1080p，也不改写合成器宽高或重载显示服务。这样可以避免把 1080p 面板首选项与 4K 合成尺寸一起保存。卸载前建议切回 4K，Android 会保留渲染覆盖设置。
+
+### VR 双眼画面偏小
+
+当 4K 面板仍向应用报告约 403 ppi，VR 播放器可能把屏幕估得过大。在测试机上，刷新显示服务后读数恢复到约 807 × 806 ppi。这里的物理密度与控制界面大小的 820 DPI 分开计算。
+
+点「校准 4K VR」恢复 4K 渲染并检查密度。检测到上述异常时才提示刷新。**先保存工作，确认刷新会关闭运行中的应用并返回锁屏。** 解锁后重新打开工具核对密度，再打开播放器。正常读数不会触发刷新，未知读数会停止。应用不会在开机时自动运行，冷启动后若复发可再次校准。
 
 ## 从单模式内核开始
 
@@ -78,7 +83,7 @@ adb shell wm density 820
 python3 tools/verify.py 2160
 ```
 
-亮屏并打开切换应用，再按实际模式运行校验工具，1080p 使用参数 1080。它检查物理尺寸、DPI、合成范围及图层源和目标矩形。动态壁纸或其他图层可能使结果不确定。必须另行目视检查锁屏、桌面四角、触控、横竖屏和多次息屏唤醒。截图完整和系统报告亮屏都不足以证明实体屏显示正常。
+亮屏并打开切换应用，在 4K 渲染下使用参数 2160。校验工具的 1080 参数仅适用于旧版物理 1080p，不适用于 2.1.0 的逻辑覆盖。它检查物理尺寸、DPI、合成范围及图层源和目标矩形。动态壁纸或其他图层可能使结果不确定。必须另行目视检查锁屏、桌面四角、触控、横竖屏和多次息屏唤醒。截图完整和系统报告亮屏都不足以证明实体屏显示正常。
 
 ### 4. 安装和恢复边界
 
@@ -121,7 +126,7 @@ python3 -m unittest discover -s tests -p test_display.py
 python3 tests/test_switch.py
 ```
 
-测试包含四分之一屏、密度不匹配、息屏无数据、未知镜像、切换超时回退和权限拒绝。应用只支持受测设备的两种模式。它不会下载镜像、修改 boot 或在后台常驻。
+测试包含四分之一屏、密度不匹配、息屏无数据、未知镜像、渲染切换失败回退、首选模式未保存、VR 校准确认和权限拒绝。应用只支持受测设备的两种模式。它不会下载镜像、修改 boot 或在后台常驻。
 
 ## 实测与移植
 
@@ -130,7 +135,8 @@ python3 tests/test_switch.py
 | 第六版临时启动 | 两次自动进入完整 4K，三轮息屏唤醒通过 |
 | 正式写入 | 分区回读吻合，用户确认显示和触控正常 |
 | 应用 2.0.1 | 4K → 1080p → 4K，两个方向都核对了全屏范围、DPI 和实体画面 |
-| 尚未覆盖 | 长时间 VR、其他硬件、系统升级、1080p 冷启动 |
+| 应用 2.1.0 | 两轮 1080p 渲染与 4K 渲染切换，面板与合成器保持 4K。实机刷新后双眼覆盖范围恢复，模拟异常密度验证确认分支 |
+| 尚未覆盖 | 长时间 VR、正对银幕的观影效果、其他硬件、系统升级、2.1.0 冷启动 |
 
 [内核源码补丁](kernel/maple-id6.patch) 面向 [whatawurst 的 lineage-21 基线](https://github.com/whatawurst/android_kernel_sony_msm8998/tree/267bc39c46e5ea83ee28749b973bbbf353974139)。已检查补丁能应用于两个对应源文件。源码路径保留原跟踪调用，尚未重新编译或上机验证。实机使用的是上面的本地镜像构建路径，两条路径不要叠加使用。
 
@@ -138,6 +144,8 @@ python3 tests/test_switch.py
 
 ## English summary
 
-Native 1080p and 4K at 60 Hz on one Xperia XZ Premium G8142, panel ID 6, LineageOS 21 build 20240616, Magisk 30.6. The APK requires root and an already compatible kernel. Switching restarts the display stack, closes running apps and returns to the lock screen. Save your work first. The 4K compositor defaults may require recalibration after a cold boot in 1080p.
+Version 2.1.0 keeps the panel and compositor at 2160 × 3840 at 60 Hz and switches Android rendering between 1080p and 4K. Tested on one Xperia XZ Premium G8142, panel ID 6, LineageOS 21 build 20240616, Magisk 30.6. Requires root and the compatible v6 configuration. Restore physical 4K before upgrading from 2.0.1.
+
+If VR views appear too small, use the 4K VR calibration button. It restores 4K rendering and checks for stale physical density near 403 ppi. Only a confirmed refresh restarts the display stack, closes apps and returns to the lock screen. Save your work first. Recheck for approximately 806 ppi after unlocking. This check does not run automatically at boot.
 
 Build locally from your own verified backup. The experimental builder checks an exact kernel and device tree. Never bypass these checks. Only attempt a RAM boot with an independent recovery plan. A successful RAM boot does not guarantee a successful permanent boot. No boot image or signing key is distributed. The separate source patch has only been checked for clean application.

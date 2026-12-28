@@ -52,11 +52,11 @@ public class Main extends Activity {
       c.setBackground(g);
     }
     c.setGravity(Gravity.CENTER_VERTICAL);
-    String name = hi ? "4K" : "1080p";
+    String name = hi ? "4K" : "1080p 渲染";
     text(c, name + "     " + (active ? "·  当前模式，点按校准" : "→"), 21, active ? ACC : TEXT, 0,
         true);
     text(c, hi ? "2160 × 3840    /    820 DPI" : "1080 × 1920    /    410 DPI", 15, SUB, 7, false);
-    c.setContentDescription(name + (active ? "，当前模式，点按校准" : "，切换至原生模式"));
+    c.setContentDescription(name + (active ? "，当前模式，点按校准" : "，切换渲染尺寸"));
     c.setFocusable(true);
     if (enabled && !busy) {
       c.setOnClickListener(v -> change(w));
@@ -92,25 +92,24 @@ public class Main extends Activity {
     text(state, "物理输出    " + w + " × " + h + "   ·   " + Math.round(m.getRefreshRate()) + " Hz",
         16, TEXT, 0, true);
     text(state, "渲染尺寸    " + p.x + " × " + p.y + "   ·   " + dpi + " DPI", 14, SUB, 8, false);
-    text(b, "原生显示模式", 15, SUB, 23, true);
-    boolean same = p.x == w && p.y == h;
-    option(b, 1080, same && w == 1080 && dpi == 410, ok);
-    option(b, 2160, same && w == 2160 && dpi == 820, ok);
-    text(b,
-        !ok ? "当前设备未提供所需的两种物理模式。"
-            : busy ? "正在切换，请允许 Magisk 授权并等待界面重载…"
-            : note.isEmpty() ? "切换会重载界面并关闭应用，请先保存工作。首次使用请允许 Magisk "
-                               + "授权。重启手机后若画面缩小，点按当前模式校准。"
-                             : note,
-        14,
-        !ok || !note.isEmpty() ? 0xffffbf92
-            : busy             ? ACC
-                               : SUB,
-        19, false)
-        .setLineSpacing(dp(4), 1);
+    android.util.DisplayMetrics dm = new android.util.DisplayMetrics();
+    d.getRealMetrics(dm);
+    boolean calibrated = dm.xdpi > 800 && dm.xdpi < 815 && dm.ydpi > 800 && dm.ydpi < 815;
+    text(state, "物理密度    " + Math.round(dm.xdpi) + " × " + Math.round(dm.ydpi) + " ppi", 14, SUB, 6, false);
+    LinearLayout vr = box(b, 14, 0xff173342, 17);
+    text(vr, "校准 4K VR    →", 20, ACC, 0, true);
+    text(vr, calibrated ? "密度正常，点按可检查 4K 渲染" : "VR 画面偏小？点按检查物理密度", 14, TEXT, 5, false);
+    vr.setFocusable(true);
+    if (ok && !busy) vr.setOnClickListener(v -> change(0));
+    text(b, "渲染分辨率   ·   面板保持 4K", 14, SUB, 18, true);
+    option(b, 2160, w == 2160 && p.x == 2160 && p.y == 3840 && dpi == 820, ok);
+    option(b, 1080, w == 2160 && p.x == 1080 && p.y == 1920 && dpi == 410, ok);
+    text(b, !ok ? "未检测到 G8142 双模式内核。" : busy ? "正在核对显示参数…" :
+        note.isEmpty() ? "日常切换无需重载系统。VR 校准会先检查密度，发现异常时需确认后才重载界面。" : note,
+        14, !ok || !note.isEmpty() ? 0xffffd492 : SUB, 14, false);
   }
   void change(int w) {
-    if (busy || !(w == 1080 || w == 2160))
+    if (busy || !(w == 1080 || w == 2160 || w == 0 || w == -1))
       return;
     busy = true;
     note = "";
@@ -120,7 +119,7 @@ public class Main extends Activity {
       int code = -1;
       try (BufferedReader r =
                new BufferedReader(new InputStreamReader(getAssets().open("mode.sh")))) {
-        StringBuilder script = new StringBuilder("set -- " + w + "\n");
+        StringBuilder script = new StringBuilder("set -- " + (w == 0 ? "probe" : w == -1 ? "vr" : Integer.toString(w)) + "\n");
         String line;
         while ((line = r.readLine()) != null) script.append(line).append('\n');
         ProcessBuilder pb = new ProcessBuilder("/product/bin/su", "-c", script.toString());
@@ -145,12 +144,23 @@ public class Main extends Activity {
           return;
         busy = false;
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        note = result == 0 ? ""
+        note = result == 0 ? (w <= 0 ? "4K 和物理密度正常，请重新打开 VR 播放器。" : "已验证渲染尺寸和界面密度。")
+            : result == 18 ? "检测到 4K 下仍在使用 1080p 的物理密度。"
+            : result == 13 ? "未确认 4K 首选模式已保存，已停止重载。"
+            : result == 15 ? "显示服务重载失败。"
+            : result == 16 ? "无法确认物理密度，未重载。"
+            : result == 17 ? "已请求刷新，解锁后请再次检查。"
+
             : result == 12 ? "显示服务或内核不匹配，未切换。"
-            : result == 73 ? "切换未完成，已恢复原模式。"
+            : result == 73 ? "切换未完成，已恢复 4K 渲染。"
             : result == 14 ? "恢复失败，请连接电脑检查。"
                            : "未获得 Root 权限，请在 Magisk 中允许「分辨率切换」后重试。";
         draw();
+        if (result == 18 && !isFinishing()) {
+          new AlertDialog.Builder(this).setTitle("刷新 4K 物理密度？")
+              .setMessage("系统只报告约 403 ppi。刷新会关闭运行中的应用并返回锁屏。请先保存工作，解锁后重新打开播放器。")
+              .setNegativeButton("取消", null).setPositiveButton("刷新并锁屏", (d,i) -> change(-1)).show();
+        }
       });
     }).start();
   }
